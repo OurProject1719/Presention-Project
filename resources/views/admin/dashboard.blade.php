@@ -4,16 +4,21 @@
 
 @section('content')
 <div class="min-h-screen bg-slate-100 pb-12">
+    {{-- Navbar Admin --}}
     <nav class="bg-slate-900 text-white shadow">
         <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h1 class="text-base sm:text-lg font-bold">Panel Admin Absensi</h1>
                 <p class="text-xs text-slate-400">Halo, {{ Auth::user()->name }}</p>
             </div>
-            <div class="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm">
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs sm:text-sm">
                 <a href="{{ route('admin.dashboard') }}"
                     class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-medium">
                     Rekap Absensi
+                </a>
+                <a href="{{ route('admin.employees') }}"
+                    class="px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 font-medium transition">
+                    Data Karyawan
                 </a>
                 <a href="{{ route('admin.office') }}"
                     class="px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 font-medium transition">
@@ -31,13 +36,14 @@
     </nav>
 
     <div class="max-w-6xl mx-auto px-4 mt-6 space-y-6">
+        {{-- Kartu Ringkasan --}}
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
                 <p class="text-xs text-slate-500">Total Karyawan</p>
                 <p class="text-2xl font-bold text-slate-800 mt-1">{{ $totalEmployees }}</p>
             </div>
             <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
-                <p class="text-xs text-slate-500">Hadir ({{ \Carbon\Carbon::parse($date)->format('d/m') }})</p>
+                <p class="text-xs text-slate-500">Total Hadir (Periode)</p>
                 <p class="text-2xl font-bold text-emerald-600 mt-1">{{ $presentCount }}</p>
             </div>
             <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
@@ -50,48 +56,68 @@
             </div>
         </div>
 
+        {{-- Filter Rentang Tanggal, Mode & Tombol Export --}}
         <form method="GET" action="{{ route('admin.dashboard') }}"
-            class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 flex flex-wrap items-end gap-3">
-            <div>
-                <label for="date" class="block text-xs font-medium text-slate-600 mb-1">Tanggal</label>
-                <input type="date" id="date" name="date" value="{{ $date }}"
-                    class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+            class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 flex flex-wrap items-end justify-between gap-3">
+            <div class="flex flex-wrap items-end gap-3">
+                <div>
+                    <label for="start_date" class="block text-xs font-medium text-slate-600 mb-1">Dari Tanggal</label>
+                    <input type="date" id="start_date" name="start_date" value="{{ $startDate }}"
+                        class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                </div>
+
+                <div>
+                    <label for="end_date" class="block text-xs font-medium text-slate-600 mb-1">Sampai Tanggal</label>
+                    <input type="date" id="end_date" name="end_date" value="{{ $endDate }}"
+                        class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                </div>
+
+                <div>
+                    <label for="type" class="block text-xs font-medium text-slate-600 mb-1">Mode Kehadiran</label>
+                    <select id="type" name="type"
+                        class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                        <option value="all" {{ $type === 'all' ? 'selected' : '' }}>Semua Mode</option>
+                        <option value="wfo" {{ $type === 'wfo' ? 'selected' : '' }}>WFO (Kantor)</option>
+                        <option value="dinas_luar" {{ $type === 'dinas_luar' ? 'selected' : '' }}>Dinas Luar Kota</option>
+                    </select>
+                </div>
+
+                <button type="submit"
+                    class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition cursor-pointer">
+                    Tampilkan
+                </button>
             </div>
 
-            <div>
-                <label for="type" class="block text-xs font-medium text-slate-600 mb-1">Mode Kehadiran</label>
-                <select id="type" name="type"
-                    class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
-                    <option value="all" {{ $type === 'all' ? 'selected' : '' }}>Semua Mode</option>
-                    <option value="wfo" {{ $type === 'wfo' ? 'selected' : '' }}>WFO (Kantor)</option>
-                    <option value="dinas_luar" {{ $type === 'dinas_luar' ? 'selected' : '' }}>Dinas Luar Kota</option>
-                </select>
-            </div>
-
-            <button type="submit"
-                class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition cursor-pointer">
-                Tampilkan
-            </button>
+            <a href="{{ route('admin.export', ['start_date' => $startDate, 'end_date' => $endDate, 'type' => $type]) }}"
+                class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition">
+                Export Excel (CSV)
+            </a>
         </form>
 
+        {{-- Tabel Data Absensi --}}
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
             <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 class="text-sm font-bold text-slate-800">
-                    Log Kehadiran — {{ \Carbon\Carbon::parse($date)->translatedFormat('l, d F Y') }}
+                    Log Kehadiran —
+                    @if ($startDate === $endDate)
+                        {{ \Carbon\Carbon::parse($startDate)->translatedFormat('l, d F Y') }}
+                    @else
+                        {{ \Carbon\Carbon::parse($startDate)->translatedFormat('d M Y') }} s/d {{ \Carbon\Carbon::parse($endDate)->translatedFormat('d M Y') }}
+                    @endif
                 </h2>
                 <span class="text-xs text-slate-500">{{ $attendances->count() }} data</span>
             </div>
 
             @if ($attendances->isEmpty())
                 <div class="p-8 text-center text-sm text-slate-400">
-                    Belum ada data absensi pada tanggal dan filter ini.
+                    Belum ada data absensi pada rentang tanggal dan filter ini.
                 </div>
             @else
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse text-sm">
                         <thead>
                             <tr class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
-                                <th class="py-3 px-4">Karyawan</th>
+                                <th class="py-3 px-4">Tanggal & Karyawan</th>
                                 <th class="py-3 px-4">Mode & Status</th>
                                 <th class="py-3 px-4">Jam Masuk / Pulang</th>
                                 <th class="py-3 px-4">Lokasi & Jarak</th>
@@ -102,6 +128,7 @@
                             @foreach ($attendances as $item)
                                 <tr class="hover:bg-slate-50/70 align-top">
                                     <td class="py-3.5 px-4">
+                                        <p class="text-[11px] font-semibold text-blue-600">{{ $item->date->translatedFormat('d M Y') }}</p>
                                         <p class="font-semibold text-slate-800">{{ $item->user->name }}</p>
                                         <p class="text-xs text-slate-500">{{ $item->user->nip ?? '-' }} • {{ $item->user->position ?? '-' }}</p>
                                         @if ($item->notes)

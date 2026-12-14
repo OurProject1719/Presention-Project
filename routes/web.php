@@ -27,9 +27,17 @@ Route::middleware('auth')->group(function () {
     Route::post('/absensi/clock-in', [AttendanceController::class, 'clockIn'])->name('absensi.clockIn');
     Route::post('/absensi/clock-out', [AttendanceController::class, 'clockOut'])->name('absensi.clockOut');
 
+    // Rute Khusus Admin
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
+        Route::get('/export', [AdminController::class, 'exportCsv'])->name('export');
         Route::get('/office', [AdminController::class, 'office'])->name('office');
         Route::post('/office', [AdminController::class, 'updateOffice'])->name('office.update');
+
+        // Manajemen Karyawan
+        Route::get('/employees', [AdminController::class, 'employees'])->name('employees');
+        Route::post('/employees', [AdminController::class, 'storeEmployee'])->name('employees.store');
+        Route::put('/employees/{user}', [AdminController::class, 'updateEmployee'])->name('employees.update');
+        Route::delete('/employees/{user}', [AdminController::class, 'destroyEmployee'])->name('employees.destroy');
     });
 });
