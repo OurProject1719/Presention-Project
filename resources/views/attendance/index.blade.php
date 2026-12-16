@@ -48,6 +48,10 @@
     }
 
     $formAction = $formAction ?? url('/absensi');
+    $myLeaves = \App\Models\LeaveRequest::where('user_id', $user->id)
+    ->orderByDesc('created_at')
+    ->limit(5)
+    ->get();
 @endphp
 
 @section('content')
@@ -366,6 +370,118 @@
                                     @if ($log->clock_in_photo)
                                         <img src="{{ asset('storage/' . $log->clock_in_photo) }}" alt="Selfie"
                                             class="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0">
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+                {{-- Kartu Pengajuan Izin / Sakit / Cuti --}}
+                <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+                    <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-rakit-navy">Izin, Sakit &amp; Cuti</h2>
+                            <p class="text-[11px] text-slate-400">Ajukan ketidakhadiran &amp; pantau status</p>
+                        </div>
+                        <button type="button" onclick="document.getElementById('leave-form-box').classList.toggle('hidden')"
+                            class="px-3 py-1.5 rounded-lg bg-rakit-blue hover:bg-rakit-blue-dark text-white text-xs font-semibold transition cursor-pointer">
+                            + Ajukan
+                        </button>
+                    </div>
+
+                    {{-- Form Pengajuan (Tersembunyi sampai tombol + Ajukan diklik) --}}
+                    <form id="leave-form-box" method="POST" action="{{ route('leaves.store') }}" enctype="multipart/form-data"
+                        class="hidden p-4 sm:p-5 bg-slate-50/80 border-b border-slate-200/80 space-y-3">
+                        @csrf
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Jenis Pengajuan</label>
+                            <select name="type" required
+                                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm focus:border-rakit-blue focus:outline-none">
+                                <option value="izin">Izin Keperluan Pribadi / Keluarga</option>
+                                <option value="sakit">Sakit</option>
+                                <option value="cuti">Cuti Tahunan / Khusus</option>
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Mulai</label>
+                                <input type="date" name="start_date" value="{{ date('Y-m-d') }}" required
+                                    class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-rakit-blue focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Selesai</label>
+                                <input type="date" name="end_date" value="{{ date('Y-m-d') }}" required
+                                    class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-rakit-blue focus:outline-none">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Alasan / Keterangan <span class="text-red-500">*</span></label>
+                            <textarea name="reason" rows="2" required
+                                placeholder="Tuliskan alasan pengajuan izin, sakit, atau cuti..."
+                                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-rakit-blue focus:outline-none"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Lampiran Bukti (Opsional, maks. 2MB)</label>
+                            <input type="file" name="attachment" accept=".jpg,.jpeg,.png,.pdf"
+                                class="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-rakit-blue-soft file:text-rakit-blue hover:file:bg-blue-100">
+                        </div>
+
+                        <div class="flex items-center gap-2 pt-1">
+                            <button type="submit"
+                                class="flex-1 bg-rakit-green hover:bg-rakit-green-dark text-white font-bold py-2 rounded-xl text-xs transition cursor-pointer">
+                                Kirim Pengajuan
+                            </button>
+                            <button type="button" onclick="document.getElementById('leave-form-box').classList.add('hidden')"
+                                class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                                Batal
+                            </button>
+                        </div>
+                    </form>
+
+                    {{-- Daftar Status Pengajuan Karyawan --}}
+                    @if ($myLeaves->isEmpty())
+                        <div class="p-4 text-center text-xs text-slate-400">
+                            Belum ada riwayat pengajuan izin/cuti.
+                        </div>
+                    @else
+                        <div class="divide-y divide-slate-100">
+                            @foreach ($myLeaves as $leave)
+                                <div class="p-3.5 sm:px-5 space-y-1">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-bold text-rakit-navy">
+                                            {{ $leave->type_label }} ({{ $leave->total_days }} hari)
+                                        </span>
+                                        @if ($leave->status === 'pending')
+                                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                                                Menunggu Persetujuan
+                                            </span>
+                                        @elseif ($leave->status === 'approved')
+                                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rakit-green-soft text-rakit-green-dark">
+                                                Disetujui
+                                            </span>
+                                        @else
+                                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-700">
+                                                Ditolak
+                                            </span>
+                                        @endif
+                                    </div>
+
+                                    <p class="text-[11px] text-slate-500">
+                                        {{ $leave->start_date->translatedFormat('d M Y') }}
+                                        @if (!$leave->start_date->equalTo($leave->end_date))
+                                            – {{ $leave->end_date->translatedFormat('d M Y') }}
+                                        @endif
+                                    </p>
+                                    <p class="text-[11px] text-slate-600 line-clamp-2">{{ $leave->reason }}</p>
+
+                                    @if ($leave->admin_note)
+                                        <p class="text-[11px] text-slate-500 italic bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-100">
+                                            Catatan Admin: {{ $leave->admin_note }}
+                                        </p>
                                     @endif
                                 </div>
                             @endforeach

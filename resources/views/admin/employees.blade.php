@@ -20,6 +20,18 @@
                     class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-rakit-blue font-medium transition">
                     Rekap Absensi
                 </a>
+                @php
+                    $pendingLeaveCount = \App\Models\LeaveRequest::where('status', 'pending')->count();
+                @endphp
+                <a href="{{ route('admin.leaves') }}"
+                    class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-rakit-blue font-medium transition inline-flex items-center gap-1.5">
+                    <span>Izin &amp; Cuti</span>
+                    @if ($pendingLeaveCount > 0)
+                        <span class="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-bold">
+                            {{ $pendingLeaveCount }}
+                        </span>
+                    @endif
+                </a>
                 <a href="{{ route('admin.employees') }}"
                     class="px-3 py-1.5 rounded-lg bg-rakit-green-soft text-rakit-green font-semibold border-b-2 border-rakit-green">
                     Data Karyawan
