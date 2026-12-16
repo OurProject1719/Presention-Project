@@ -6,4 +6,17 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Corporate Palette - PT Rakit Teknologi Sembada */
+    --color-rakit-navy: #081B4B;
+    --color-rakit-navy-border: #1B3574;
+
+    --color-rakit-blue: #14429A;
+    --color-rakit-blue-bright: #1962D1;
+    --color-rakit-blue-dark: #0F3278;
+    --color-rakit-blue-soft: #EFF6FF;
+
+    --color-rakit-green: #10B981;
+    --color-rakit-green-dark: #059669;
+    --color-rakit-green-soft: #ECFDF5;
 }

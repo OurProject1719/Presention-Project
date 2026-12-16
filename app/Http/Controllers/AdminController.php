@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use App\Services\AttendanceExcelExport;
 
 class AdminController extends Controller
 {
@@ -50,73 +51,30 @@ class AdminController extends Controller
         ));
     }
 
-    public function exportCsv(Request $request)
-    {
-        $startDate = $request->input('start_date', now()->toDateString());
-        $endDate = $request->input('end_date', $startDate);
-        $type = $request->input('type', 'all');
+    public function exportExcel(Request $request, AttendanceExcelExport $exporter)
+{
+    $startDate = $request->input('start_date', now()->toDateString());
+    $endDate = $request->input('end_date', $startDate);
+    $type = $request->input('type', 'all');
 
-        $query = Attendance::with('user')
-            ->whereDate('date', '>=', $startDate)
-            ->whereDate('date', '<=', $endDate)
-            ->orderBy('date')
-            ->orderBy('clock_in_at');
+    $query = Attendance::with('user')
+        ->whereDate('date', '>=', $startDate)
+        ->whereDate('date', '<=', $endDate)
+        ->orderBy('date')
+        ->orderBy('clock_in_at');
 
-        if (in_array($type, ['wfo', 'dinas_luar'])) {
-            $query->where('attendance_type', $type);
-        }
-
-        $attendances = $query->get();
-        $filename = "rekap-absensi_{$startDate}_sd_{$endDate}.csv";
-
-        return response()->streamDownload(function () use ($attendances) {
-            $handle = fopen('php://output', 'w');
-
-            // Tambahkan UTF-8 BOM agar karakter terbaca rapi saat dibuka di Microsoft Excel
-            fwrite($handle, "\xEF\xBB\xBF");
-
-            // Header kolom (gunakan titik koma ';' agar otomatis terpisah per kolom di Excel)
-            fputcsv($handle, [
-                'No',
-                'Tanggal',
-                'NIP',
-                'Nama Karyawan',
-                'Jabatan',
-                'Mode Kehadiran',
-                'Status',
-                'Jam Masuk',
-                'Jam Pulang',
-                'Jarak Masuk (m)',
-                'Koordinat Masuk',
-                'Catatan Dinas Luar',
-            ], ';', '"', '');
-
-            foreach ($attendances as $index => $item) {
-                $coords = ($item->clock_in_lat && $item->clock_in_lng)
-                    ? "{$item->clock_in_lat}, {$item->clock_in_lng}"
-                    : '-';
-
-                fputcsv($handle, [
-                    $index + 1,
-                    $item->date->format('Y-m-d'),
-                    $item->user->nip ?? '-',
-                    $item->user->name ?? '-',
-                    $item->user->position ?? '-',
-                    $item->attendance_type === 'dinas_luar' ? 'Dinas Luar' : 'WFO',
-                    $item->status === 'terlambat' ? 'Terlambat' : 'Tepat Waktu',
-                    $item->clock_in_at?->format('H:i:s') ?? '-',
-                    $item->clock_out_at?->format('H:i:s') ?? 'Belum pulang',
-                    $item->clock_in_distance ?? 0,
-                    $coords,
-                    $item->notes ?? '-',
-                ], ';', '"', '');
-            }
-
-            fclose($handle);
-        }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-        ]);
+    if (in_array($type, ['wfo', 'dinas_luar'])) {
+        $query->where('attendance_type', $type);
     }
+
+    $attendances = $query->get();
+    $filePath = $exporter->generate($attendances, $startDate, $endDate, $type);
+    $filename = "Rekap-Absensi_{$startDate}_sd_{$endDate}.xlsx";
+
+    return response()->download($filePath, $filename, [
+        'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ])->deleteFileAfterSend(true);
+}
 
     public function office()
     {

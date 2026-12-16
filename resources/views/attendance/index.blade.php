@@ -1,47 +1,134 @@
 @extends('layouts.app')
 
-@section('title', 'Absensi Karyawan')
+@section('title', 'Absensi Karyawan - PT Rakit Teknologi Sembada')
+
+@php
+    $user = Auth::user();
+    $officeData = $office ?? $officeSetting ?? \App\Models\OfficeSetting::first();
+    $todayLog = $todayAttendance ?? $attendance ?? \App\Models\Attendance::where('user_id', $user->id)->whereDate('date', today())->first();
+    $historyLogs = $histories ?? $recentAttendances ?? $attendances ?? \App\Models\Attendance::where('user_id', $user->id)->orderByDesc('date')->limit(7)->get();
+
+    $officeLat = $officeData->latitude ?? $officeData->lat ?? -7.747033;
+    $officeLng = $officeData->longitude ?? $officeData->lng ?? 110.422481;
+    $officeRadius = (int) ($officeData->radius_meters ?? $officeData->radius ?? $officeData->max_distance ?? 100);
+    $officeName = $officeData->office_name ?? 'Kantor Pusat';
+    $workStart = isset($officeData->work_start_time) ? \Carbon\Carbon::parse($officeData->work_start_time)->format('H:i') : '08:00';
+    $workEnd = isset($officeData->work_end_time) ? \Carbon\Carbon::parse($officeData->work_end_time)->format('H:i') : '17:00';
+
+    $isClockedIn = $todayLog && $todayLog->clock_in_at;
+    $isClockedOut = $todayLog && $todayLog->clock_out_at;
+
+    // Deteksi otomatis rute absensi yang terdaftar di routes/web.php
+    $candidateNames = ($isClockedIn && !$isClockedOut)
+        ? ['absensi.clock-out', 'absensi.clockOut', 'absensi.pulang', 'attendance.clock-out', 'attendance.clockOut', 'attendance.pulang', 'absensi.store', 'attendance.store']
+        : ['absensi.clock-in', 'absensi.clockIn', 'absensi.masuk', 'attendance.clock-in', 'attendance.clockIn', 'attendance.masuk', 'absensi.store', 'attendance.store'];
+
+    $formAction = null;
+    foreach ($candidateNames as $routeName) {
+        if (\Illuminate\Support\Facades\Route::has($routeName)) {
+            $formAction = route($routeName);
+            break;
+        }
+    }
+
+    if (!$formAction) {
+        $postRoutes = \Illuminate\Support\Facades\Route::getRoutes()->getRoutesByMethod()['POST'] ?? [];
+        foreach ($postRoutes as $uri => $routeObj) {
+            if (str_contains($uri, 'absensi') || str_contains($uri, 'attendance')) {
+                if ($isClockedIn && !$isClockedOut && (str_contains($uri, 'out') || str_contains($uri, 'pulang'))) {
+                    $formAction = url($uri);
+                    break;
+                }
+                if (!$isClockedIn && !str_contains($uri, 'out') && !str_contains($uri, 'pulang')) {
+                    $formAction = url($uri);
+                    break;
+                }
+            }
+        }
+    }
+
+    $formAction = $formAction ?? url('/absensi');
+@endphp
 
 @section('content')
-<div class="max-w-md mx-auto min-h-screen bg-slate-50 pb-10 shadow-sm">
-    <div class="bg-blue-600 text-white px-5 pt-6 pb-8 rounded-b-3xl shadow">
-        <div class="flex items-center justify-between">
-            <div>
-                <p class="text-xs text-blue-100 uppercase tracking-wider">Sistem Absensi</p>
-                <h1 class="text-lg font-bold mt-0.5">{{ $user->name }}</h1>
-                <p class="text-xs text-blue-100">{{ $user->nip ?? '-' }} • {{ $user->position ?? 'Karyawan' }}</p>
+<div class="min-h-screen bg-slate-50 px-4 py-5 sm:py-7 pb-12">
+    <div class="max-w-5xl mx-auto space-y-5">
+
+        {{-- Header Kartu Korporat Putih (Tanpa Navbar Terpisah) --}}
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+            <div class="h-1.5 bg-gradient-to-r from-rakit-blue via-rakit-blue-bright to-rakit-green"></div>
+
+            <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                {{-- Kiri: Logo & Identitas Karyawan --}}
+                <div class="flex items-start sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <x-company-logo class="w-9 h-10" />
+                        <div>
+                            <p class="text-xs font-bold text-rakit-blue tracking-tight">
+                                PT Rakit Teknologi Sembada
+                            </p>
+                            <h1 class="text-base sm:text-lg font-bold text-rakit-navy leading-snug">
+                                {{ $user->name }}
+                            </h1>
+                            <p class="text-xs text-slate-500">
+                                {{ $user->nip ?? '-' }} • {{ $user->position ?? 'Karyawan' }}
+                            </p>
+                        </div>
+                    </div>
+
+                    {{-- Tombol Keluar khusus tampilan mobile --}}
+                    <form method="POST" action="{{ route('logout') }}" class="sm:hidden">
+                        @csrf
+                        <button type="submit"
+                            class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-semibold transition cursor-pointer">
+                            Keluar
+                        </button>
+                    </form>
+                </div>
+
+                {{-- Kanan: Jam Digital, Info Shift & Tombol Keluar Desktop --}}
+                <div class="flex items-center justify-between sm:justify-end gap-4 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                    <div class="sm:text-right">
+                        <div class="flex items-center sm:justify-end gap-2">
+                            <span id="live-clock" class="text-lg sm:text-xl font-extrabold text-rakit-blue tabular-nums tracking-tight">
+                                {{ now()->format('H:i:s') }}
+                            </span>
+                            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rakit-green-soft text-rakit-green-dark">
+                                {{ $workStart }} – {{ $workEnd }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            {{ now()->translatedFormat('l, d F Y') }} &bull; {{ $officeName }} ({{ $officeRadius }} m)
+                        </p>
+                    </div>
+
+                    <form method="POST" action="{{ route('logout') }}" class="hidden sm:block">
+                        @csrf
+                        <button type="submit"
+                            class="px-3.5 py-2 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 text-xs font-semibold transition cursor-pointer">
+                            Keluar
+                        </button>
+                    </form>
+                </div>
             </div>
-            <form method="POST" action="{{ route('logout') }}">
-                @csrf
-                <button type="submit"
-                    class="text-xs bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg font-medium transition cursor-pointer">
-                    Keluar
-                </button>
-            </form>
         </div>
 
-        <div class="mt-5 bg-white/10 backdrop-blur-sm rounded-2xl p-3.5 flex items-center justify-between">
-            <div>
-                <p class="text-xs text-blue-100">{{ now()->translatedFormat('l, d F Y') }}</p>
-                <p id="live-clock" class="text-2xl font-bold tracking-tight mt-0.5">--:--:--</p>
-            </div>
-            <div class="text-right text-xs text-blue-100">
-                <p>Jam Masuk: <span class="font-semibold text-white">{{ substr($office->clock_in_time, 0, 5) }}</span></p>
-                <p>Jam Pulang: <span class="font-semibold text-white">{{ substr($office->clock_out_time, 0, 5) }}</span></p>
-            </div>
-        </div>
-    </div>
-
-    <div class="px-4 -mt-4 space-y-4">
+        {{-- Notifikasi Sukses / Error --}}
         @if (session('success'))
-            <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-700 font-medium">
+            <div class="p-3.5 rounded-xl bg-rakit-green-soft border border-emerald-200 text-xs sm:text-sm text-rakit-green-dark font-medium">
                 {{ session('success') }}
             </div>
         @endif
 
+        @if (session('error'))
+            <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm text-red-600 font-medium">
+                {{ session('error') }}
+            </div>
+        @endif
+
         @if ($errors->any())
-            <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-600">
-                <ul class="list-disc list-inside space-y-1">
+            <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-600">
+                <ul class="list-disc list-inside space-y-0.5">
                     @foreach ($errors->all() as $error)
                         <li>{{ $error }}</li>
                     @endforeach
@@ -49,314 +136,506 @@
             </div>
         @endif
 
-        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-            <div class="flex items-center justify-between mb-3">
-                <h2 class="text-sm font-semibold text-slate-800">Status Kehadiran Hari Ini</h2>
-                @if ($todayAttendance)
-                    <span class="text-xs px-2.5 py-0.5 rounded-full font-medium {{ $todayAttendance->attendance_type === 'dinas_luar' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700' }}">
-                        {{ $todayAttendance->attendance_type === 'dinas_luar' ? 'Dinas Luar' : 'WFO' }}
-                    </span>
+        {{-- Grid Utama: 2 Kolom di Desktop, 1 Kolom di Ponsel --}}
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+            {{-- KOLOM KIRI (7 Kolom): Form Absensi Kamera & GPS --}}
+            <div class="lg:col-span-7">
+                @if (!$isClockedOut)
+                    <form id="attendance-form" method="POST" action="{{ $formAction }}" enctype="multipart/form-data"
+                        class="bg-white rounded-2xl p-4 sm:p-6 shadow-xs border border-slate-200/80 space-y-4">
+                        @csrf
+
+                        <input type="hidden" name="latitude" id="input-lat">
+                        <input type="hidden" name="longitude" id="input-lng">
+                        <input type="hidden" name="photo" id="input-photo">
+                        <input type="hidden" name="image" id="input-image">
+
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <div>
+                                <h2 class="text-sm sm:text-base font-bold text-rakit-navy">
+                                    {{ !$isClockedIn ? 'Formulir Absen Masuk' : 'Formulir Absen Pulang' }}
+                                </h2>
+                                <p class="text-xs text-slate-500">Verifikasi lokasi GPS dan bukti foto selfie</p>
+                            </div>
+                            <span class="text-xs font-semibold px-2.5 py-1 rounded-full {{ !$isClockedIn ? 'bg-rakit-green-soft text-rakit-green-dark' : 'bg-rakit-blue-soft text-rakit-blue' }}">
+                                {{ !$isClockedIn ? 'Sesi Masuk' : 'Sesi Pulang' }}
+                            </span>
+                        </div>
+
+                        {{-- Pilih Mode Kehadiran (Hanya saat Absen Masuk) --}}
+                        @if (!$isClockedIn)
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-2">Mode Kehadiran</label>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="attendance_type" value="wfo" class="peer sr-only" checked onchange="handleModeChange()">
+                                        <div class="rounded-xl border-2 border-slate-200 p-3 text-center transition peer-checked:border-rakit-blue peer-checked:bg-rakit-blue-soft peer-checked:text-rakit-blue">
+                                            <p class="text-xs sm:text-sm font-bold">WFO (Kantor)</p>
+                                            <p class="text-[11px] text-slate-500 mt-0.5">Maks. {{ $officeRadius }} m dari kantor</p>
+                                        </div>
+                                    </label>
+
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="attendance_type" value="dinas_luar" class="peer sr-only" onchange="handleModeChange()">
+                                        <div class="rounded-xl border-2 border-slate-200 p-3 text-center transition peer-checked:border-rakit-blue peer-checked:bg-rakit-blue-soft peer-checked:text-rakit-blue">
+                                            <p class="text-xs sm:text-sm font-bold">Dinas Luar</p>
+                                            <p class="text-[11px] text-slate-500 mt-0.5">Kunjungan / luar kantor</p>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+
+                            {{-- Catatan Dinas Luar --}}
+                            <div id="notes-wrapper" class="hidden">
+                                <label for="notes" class="block text-xs font-bold text-slate-700 mb-1">
+                                    Keterangan / Lokasi Dinas Luar <span class="text-red-500">*</span>
+                                </label>
+                                <textarea id="notes" name="notes" rows="2"
+                                    placeholder="Contoh: Meeting implementasi sistem di kantor klien"
+                                    class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-rakit-blue focus:outline-none">{{ old('notes') }}</textarea>
+                            </div>
+                        @else
+                            <input type="hidden" name="attendance_type" value="{{ $todayLog->attendance_type ?? 'wfo' }}">
+                        @endif
+
+                        {{-- Status Lokasi GPS --}}
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-slate-700">Status Lokasi GPS</span>
+                                <button type="button" onclick="detectLocation()"
+                                    class="text-xs font-semibold text-rakit-blue hover:underline cursor-pointer">
+                                    Perbarui Lokasi ↻
+                                </button>
+                            </div>
+
+                            <div class="text-xs text-slate-600 flex items-center gap-2">
+                                <span id="gps-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+                                <span id="gps-message">Mendeteksi koordinat GPS Anda...</span>
+                            </div>
+
+                            <p id="gps-coords" class="text-[11px] text-slate-400 tabular-nums hidden"></p>
+                        </div>
+
+                        {{-- Kamera Selfie --}}
+                        <div class="space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-700">Bukti Foto Selfie</span>
+                                <span id="camera-badge" class="text-[11px] text-slate-400">Menyiapkan kamera...</span>
+                            </div>
+
+                            <div class="relative rounded-2xl overflow-hidden bg-slate-900 aspect-[4/3] border border-slate-200">
+                                <video id="camera-video" autoplay playsinline muted
+                                    class="w-full h-full object-cover scale-x-[-1]"></video>
+                                <img id="photo-preview" alt="Hasil Selfie"
+                                    class="w-full h-full object-cover hidden">
+                                <canvas id="camera-canvas" class="hidden"></canvas>
+                            </div>
+
+                            <div class="flex gap-2.5">
+                                <button type="button" id="btn-capture" onclick="capturePhoto()"
+                                    class="flex-1 bg-rakit-blue hover:bg-rakit-blue-dark text-white text-xs sm:text-sm font-semibold py-2.5 rounded-xl transition cursor-pointer">
+                                    Ambil Foto Selfie
+                                </button>
+                                <button type="button" id="btn-retake" onclick="retakePhoto()"
+                                    class="hidden flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold py-2.5 rounded-xl transition cursor-pointer">
+                                    Ulangi Foto
+                                </button>
+                            </div>
+                        </div>
+
+                        {{-- Tombol Kirim Absensi --}}
+                        <div class="pt-1">
+                            @if (!$isClockedIn)
+                                <button type="submit" id="btn-submit" disabled
+                                    class="w-full bg-rakit-green hover:bg-rakit-green-dark disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl text-sm shadow-xs transition cursor-pointer">
+                                    Konfirmasi Absen Masuk
+                                </button>
+                            @else
+                                <button type="submit" id="btn-submit" disabled
+                                    class="w-full bg-rakit-blue hover:bg-rakit-blue-dark disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl text-sm shadow-xs transition cursor-pointer">
+                                    Konfirmasi Absen Pulang
+                                </button>
+                            @endif
+                            <p id="submit-hint" class="text-[11px] text-center text-slate-400 mt-2">
+                                Pastikan GPS aktif dan foto selfie sudah diambil sebelum mengirim.
+                            </p>
+                        </div>
+                    </form>
+                @else
+                    <div class="bg-white rounded-2xl p-6 shadow-xs border border-slate-200/80 text-center space-y-2">
+                        <div class="w-12 h-12 rounded-full bg-rakit-green-soft text-rakit-green-dark font-bold flex items-center justify-center mx-auto text-lg">
+                            ✓
+                        </div>
+                        <h2 class="text-base font-bold text-rakit-navy">Absensi Hari Ini Selesai</h2>
+                        <p class="text-xs text-slate-500 max-w-sm mx-auto">
+                            Terima kasih, {{ $user->name }}. Catatan jam masuk dan jam pulang Anda hari ini sudah tersimpan lengkap.
+                        </p>
+                    </div>
                 @endif
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
-                <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                    <p class="text-xs text-slate-500">Jam Masuk</p>
-                    <p class="text-base font-bold text-slate-800 mt-0.5">
-                        {{ $todayAttendance?->clock_in_at ? $todayAttendance->clock_in_at->format('H:i') : '--:--' }}
-                    </p>
-                    @if ($todayAttendance)
-                        <span class="inline-block mt-1 text-[11px] font-medium {{ $todayAttendance->status === 'terlambat' ? 'text-red-600' : 'text-emerald-600' }}">
-                            {{ $todayAttendance->status === 'terlambat' ? 'Terlambat' : 'Tepat Waktu' }}
+            {{-- KOLOM KANAN (5 Kolom): Status Hari Ini & Riwayat Kehadiran --}}
+            <div class="lg:col-span-5 space-y-5">
+
+                {{-- Kartu Ringkasan Status Hari Ini --}}
+                <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/80 space-y-3.5">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-rakit-navy">Status Kehadiran Hari Ini</h2>
+                        @if (!$isClockedIn)
+                            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                                Belum Masuk
+                            </span>
+                        @elseif (!$isClockedOut)
+                            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rakit-blue-soft text-rakit-blue">
+                                {{ $todayLog->attendance_type === 'dinas_luar' ? 'Dinas Luar' : 'WFO' }}
+                            </span>
+                        @else
+                            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rakit-green-soft text-rakit-green-dark">
+                                Selesai
+                            </span>
+                        @endif
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 text-center">
+                        <div class="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                            <p class="text-[11px] text-slate-500">Jam Masuk</p>
+                            <p class="text-base sm:text-lg font-bold text-rakit-navy mt-0.5 tabular-nums">
+                                {{ $todayLog?->clock_in_at?->format('H:i:s') ?? '--:--:--' }}
+                            </p>
+                            @if ($isClockedIn)
+                                <span class="inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded-full {{ $todayLog->status === 'terlambat' ? 'bg-red-100 text-red-700' : 'bg-rakit-green-soft text-rakit-green-dark' }}">
+                                    {{ $todayLog->status === 'terlambat' ? 'Terlambat' : 'Tepat Waktu' }}
+                                </span>
+                            @endif
+                        </div>
+
+                        <div class="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                            <p class="text-[11px] text-slate-500">Jam Pulang</p>
+                            <p class="text-base sm:text-lg font-bold text-rakit-navy mt-0.5 tabular-nums">
+                                {{ $todayLog?->clock_out_at?->format('H:i:s') ?? '--:--:--' }}
+                            </p>
+                            @if ($isClockedOut && $todayLog->clock_in_at)
+                                @php
+                                    $mins = (int) $todayLog->clock_in_at->diffInMinutes($todayLog->clock_out_at);
+                                @endphp
+                                <span class="inline-block mt-1 text-[10px] font-medium text-slate-500">
+                                    Durasi: {{ intdiv($mins, 60) }}j {{ $mins % 60 }}m
+                                </span>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Kartu Riwayat Kehadiran Terakhir --}}
+                <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+                    <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-rakit-navy">Riwayat Kehadiran Terakhir</h2>
+                        <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-rakit-blue-soft text-rakit-blue">
+                            {{ $historyLogs->count() }} hari
                         </span>
+                    </div>
+
+                    @if ($historyLogs->isEmpty())
+                        <div class="p-6 text-center text-xs text-slate-400">
+                            Belum ada riwayat absensi tercatat.
+                        </div>
+                    @else
+                        <div class="divide-y divide-slate-100">
+                            @foreach ($historyLogs as $log)
+                                <div class="p-3.5 sm:px-5 flex items-center justify-between gap-3 hover:bg-slate-50/70">
+                                    <div class="space-y-1">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <p class="text-xs font-bold text-rakit-navy">
+                                                {{ \Carbon\Carbon::parse($log->date)->translatedFormat('d M Y') }}
+                                            </p>
+                                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full {{ $log->attendance_type === 'dinas_luar' ? 'bg-amber-100 text-amber-700' : 'bg-rakit-blue-soft text-rakit-blue' }}">
+                                                {{ $log->attendance_type === 'dinas_luar' ? 'Dinas Luar' : 'WFO' }}
+                                            </span>
+                                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full {{ $log->status === 'terlambat' ? 'bg-red-100 text-red-700' : 'bg-rakit-green-soft text-rakit-green-dark' }}">
+                                                {{ $log->status === 'terlambat' ? 'Terlambat' : 'Tepat Waktu' }}
+                                            </span>
+                                        </div>
+                                        <p class="text-[11px] text-slate-500 tabular-nums">
+                                            Masuk: <strong class="text-slate-700">{{ $log->clock_in_at?->format('H:i') ?? '-' }}</strong>
+                                            &bull;
+                                            Pulang: <strong class="text-slate-700">{{ $log->clock_out_at?->format('H:i') ?? 'Belum pulang' }}</strong>
+                                        </p>
+                                    </div>
+
+                                    @if ($log->clock_in_photo)
+                                        <img src="{{ asset('storage/' . $log->clock_in_photo) }}" alt="Selfie"
+                                            class="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0">
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
                     @endif
                 </div>
 
-                <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                    <p class="text-xs text-slate-500">Jam Pulang</p>
-                    <p class="text-base font-bold text-slate-800 mt-0.5">
-                        {{ $todayAttendance?->clock_out_at ? $todayAttendance->clock_out_at->format('H:i') : '--:--' }}
-                    </p>
-                    <span class="inline-block mt-1 text-[11px] text-slate-400">
-                        {{ $todayAttendance?->clock_out_at ? 'Selesai' : 'Belum absen' }}
-                    </span>
-                </div>
             </div>
         </div>
 
-        @if (!$todayAttendance || !$todayAttendance->clock_out_at)
-            @php
-                $isClockOut = (bool) $todayAttendance;
-                $formAction = $isClockOut ? route('absensi.clockOut') : route('absensi.clockIn');
-            @endphp
-
-            <form method="POST" action="{{ $formAction }}" id="attendance-form"
-                class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-4">
-                @csrf
-                <input type="hidden" name="latitude" id="latitude">
-                <input type="hidden" name="longitude" id="longitude">
-                <input type="hidden" name="photo" id="photo">
-
-                <div class="flex items-center justify-between">
-                    <h2 class="text-sm font-bold text-slate-800">
-                        {{ $isClockOut ? 'Form Absen Pulang' : 'Form Absen Masuk' }}
-                    </h2>
-                    <span class="text-xs text-slate-400">GPS & Selfie Wajib</span>
-                </div>
-
-                @if (!$isClockOut)
-                    <div>
-                        <label class="block text-xs font-medium text-slate-600 mb-2">Mode Kehadiran</label>
-                        <div class="grid grid-cols-2 gap-2.5">
-                            <label class="cursor-pointer">
-                                <input type="radio" name="attendance_type" value="wfo" class="peer sr-only"
-                                    {{ old('attendance_type', 'wfo') === 'wfo' ? 'checked' : '' }}>
-                                <div class="p-3 rounded-xl border border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50/70 transition">
-                                    <p class="text-sm font-semibold text-slate-800">WFO (Kantor)</p>
-                                    <p class="text-[11px] text-slate-500 mt-0.5">Maks. {{ $office->radius_meters }}m dari kantor</p>
-                                </div>
-                            </label>
-
-                            <label class="cursor-pointer">
-                                <input type="radio" name="attendance_type" value="dinas_luar" class="peer sr-only"
-                                    {{ old('attendance_type') === 'dinas_luar' ? 'checked' : '' }}>
-                                <div class="p-3 rounded-xl border border-slate-200 peer-checked:border-amber-500 peer-checked:bg-amber-50/70 transition">
-                                    <p class="text-sm font-semibold text-slate-800">Dinas Luar</p>
-                                    <p class="text-[11px] text-slate-500 mt-0.5">Bebas radius + catatan</p>
-                                </div>
-                            </label>
-                        </div>
-                    </div>
-                @endif
-
-                <div id="notes-wrapper" class="{{ (!$isClockOut && old('attendance_type', 'wfo') === 'wfo') || ($isClockOut && $todayAttendance->attendance_type === 'wfo') ? 'hidden' : '' }}">
-                    <label for="notes" class="block text-xs font-medium text-slate-700 mb-1">
-                        Keterangan / Lokasi Dinas {{ !$isClockOut ? '(Wajib)' : '(Opsional)' }}
-                    </label>
-                    <textarea id="notes" name="notes" rows="2"
-                        placeholder="Contoh: Meeting klien di PT Maju Jaya, Jakarta Selatan"
-                        class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">{{ old('notes') }}</textarea>
-                </div>
-
-                <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-slate-700">Lokasi GPS Anda</span>
-                        <button type="button" id="refresh-gps"
-                            class="text-xs text-blue-600 hover:underline font-medium cursor-pointer">
-                            Perbarui GPS
-                        </button>
-                    </div>
-                    <p id="gps-status" class="text-xs text-slate-500 mt-1">Mendeteksi koordinat lokasi...</p>
-                    <p id="distance-info" class="text-xs font-medium mt-1 hidden"></p>
-                </div>
-
-                <div>
-                    <div class="flex items-center justify-between mb-1.5">
-                        <span class="text-xs font-medium text-slate-700">Foto Selfie Langsung</span>
-                        <span id="camera-status" class="text-[11px] text-slate-400">Menyalakan kamera...</span>
-                    </div>
-
-                    <div class="relative w-full aspect-[4/3] bg-slate-900 rounded-xl overflow-hidden">
-                        <video id="camera-preview" autoplay playsinline class="w-full h-full object-cover -scale-x-100"></video>
-                        <canvas id="photo-canvas" class="w-full h-full object-cover hidden"></canvas>
-                    </div>
-
-                    <div class="mt-2.5 flex gap-2">
-                        <button type="button" id="capture-btn"
-                            class="flex-1 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold py-2.5 rounded-xl transition cursor-pointer">
-                            Ambil Foto Selfie
-                        </button>
-                        <button type="button" id="retake-btn"
-                            class="hidden flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold py-2.5 rounded-xl transition cursor-pointer">
-                            Foto Ulang
-                        </button>
-                    </div>
-                </div>
-
-                <div class="pt-1">
-                    <button type="submit" id="submit-btn" disabled
-                        class="w-full py-3 rounded-xl font-semibold text-sm text-white transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer {{ $isClockOut ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700' }}">
-                        {{ $isClockOut ? 'Kirim Absen Pulang' : 'Kirim Absen Masuk' }}
-                    </button>
-                    <p id="submit-hint" class="text-center text-[11px] text-slate-400 mt-1.5">
-                        Lengkapi deteksi GPS dan foto selfie untuk mengaktifkan tombol.
-                    </p>
-                </div>
-            </form>
-        @else
-            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-center">
-                <p class="text-sm font-bold text-emerald-800">Absensi Hari Ini Sudah Lengkap</p>
-                <p class="text-xs text-emerald-600 mt-1">Anda telah mencatat jam masuk dan jam pulang untuk hari ini.</p>
-            </div>
-        @endif
-
-        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-            <h2 class="text-sm font-semibold text-slate-800 mb-3">Riwayat Kehadiran Terakhir</h2>
-            @if ($histories->isEmpty())
-                <p class="text-xs text-slate-400 text-center py-4">Belum ada riwayat absensi.</p>
-            @else
-                <div class="divide-y divide-slate-100">
-                    @foreach ($histories as $item)
-                        <div class="py-2.5 flex items-center justify-between text-xs">
-                            <div>
-                                <p class="font-semibold text-slate-800">{{ $item->date->translatedFormat('d M Y') }}</p>
-                                <p class="text-slate-500 mt-0.5">
-                                    {{ $item->attendance_type === 'dinas_luar' ? 'Dinas Luar' : 'WFO' }}
-                                    • {{ $item->status === 'terlambat' ? 'Terlambat' : 'Tepat Waktu' }}
-                                </p>
-                            </div>
-                            <div class="text-right font-medium text-slate-700">
-                                <p>Masuk: {{ $item->clock_in_at?->format('H:i') ?? '--:--' }}</p>
-                                <p class="text-slate-400">Pulang: {{ $item->clock_out_at?->format('H:i') ?? '--:--' }}</p>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-            @endif
-        </div>
     </div>
 </div>
 @endsection
 
 @push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', () => {
+// 1. Jam Digital Live
+setInterval(() => {
     const clockEl = document.getElementById('live-clock');
-    const updateClock = () => {
+    if (clockEl) {
         const now = new Date();
-        clockEl.textContent = now.toLocaleTimeString('id-ID', { hour12: false });
-    };
-    updateClock();
-    setInterval(updateClock, 1000);
+        clockEl.textContent = now.toTimeString().split(' ')[0];
+    }
+}, 1000);
 
-    const form = document.getElementById('attendance-form');
-    if (!form) return;
+// 2. State Validasi GPS & Kamera
+const OFFICE_LAT = {{ (float) $officeLat }};
+const OFFICE_LNG = {{ (float) $officeLng }};
+const MAX_RADIUS = {{ (int) $officeRadius }};
+const IS_CLOCKED_IN = {{ $isClockedIn ? 'true' : 'false' }};
+const LOCKED_MODE = @json($todayLog->attendance_type ?? 'wfo');
 
-    const officeLat = {{ $office->latitude }};
-    const officeLng = {{ $office->longitude }};
-    const maxRadius = {{ $office->radius_meters }};
+let gpsReady = false;
+let withinRadius = false;
+let currentDistance = null;
+let photoReady = false;
+let mediaStream = null;
 
-    const latInput = document.getElementById('latitude');
-    const lngInput = document.getElementById('longitude');
-    const photoInput = document.getElementById('photo');
-    const gpsStatus = document.getElementById('gps-status');
-    const distanceInfo = document.getElementById('distance-info');
-    const submitBtn = document.getElementById('submit-btn');
-    const submitHint = document.getElementById('submit-hint');
+function getSelectedMode() {
+    if (IS_CLOCKED_IN) return LOCKED_MODE;
+    const checked = document.querySelector('input[name="attendance_type"]:checked');
+    return checked ? checked.value : 'wfo';
+}
+
+function handleModeChange() {
+    const mode = getSelectedMode();
     const notesWrapper = document.getElementById('notes-wrapper');
+    const notesInput = document.getElementById('notes');
 
-    document.querySelectorAll('input[name="attendance_type"]').forEach((radio) => {
-        radio.addEventListener('change', (e) => {
-            if (e.target.value === 'dinas_luar') {
-                notesWrapper.classList.remove('hidden');
-            } else {
-                notesWrapper.classList.add('hidden');
-            }
-        });
-    });
-
-    const checkReady = () => {
-        const ready = latInput.value !== '' && lngInput.value !== '' && photoInput.value !== '';
-        submitBtn.disabled = !ready;
-        submitHint.textContent = ready
-            ? 'GPS dan selfie siap. Silakan kirim absensi.'
-            : 'Lengkapi deteksi GPS dan foto selfie untuk mengaktifkan tombol.';
-    };
-
-    const calcDistance = (lat1, lon1, lat2, lon2) => {
-        const R = 6371000;
-        const dLat = (lat2 - lat1) * Math.PI / 180;
-        const dLon = (lon2 - lon1) * Math.PI / 180;
-        const a = Math.sin(dLat / 2) ** 2 +
-            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-            Math.sin(dLon / 2) ** 2;
-        return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
-    };
-
-    const detectGPS = () => {
-        gpsStatus.textContent = 'Mencari titik GPS akurat...';
-        if (!navigator.geolocation) {
-            gpsStatus.textContent = 'Browser tidak mendukung GPS.';
-            return;
+    if (notesWrapper && notesInput) {
+        if (mode === 'dinas_luar') {
+            notesWrapper.classList.remove('hidden');
+            notesInput.required = true;
+        } else {
+            notesWrapper.classList.add('hidden');
+            notesInput.required = false;
         }
-
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                const lat = pos.coords.latitude.toFixed(8);
-                const lng = pos.coords.longitude.toFixed(8);
-                latInput.value = lat;
-                lngInput.value = lng;
-
-                const dist = calcDistance(parseFloat(lat), parseFloat(lng), officeLat, officeLng);
-                gpsStatus.textContent = `Koordinat: ${lat}, ${lng}`;
-                distanceInfo.classList.remove('hidden');
-
-                if (dist <= maxRadius) {
-                    distanceInfo.className = 'text-xs font-medium mt-1 text-emerald-600';
-                    distanceInfo.textContent = `Jarak ke kantor: ${dist} meter (Di dalam radius WFO)`;
-                } else {
-                    distanceInfo.className = 'text-xs font-medium mt-1 text-amber-600';
-                    distanceInfo.textContent = `Jarak ke kantor: ${dist} meter (Di luar radius kantor — gunakan mode Dinas Luar)`;
-                }
-
-                checkReady();
-            },
-            (err) => {
-                gpsStatus.textContent = 'Gagal mengakses GPS. Pastikan izin lokasi di browser diaktifkan.';
-            },
-            { enableHighAccuracy: true, timeout: 10000 }
-        );
-    };
-
-    detectGPS();
-    document.getElementById('refresh-gps').addEventListener('click', detectGPS);
-
-    const video = document.getElementById('camera-preview');
-    const canvas = document.getElementById('photo-canvas');
-    const captureBtn = document.getElementById('capture-btn');
-    const retakeBtn = document.getElementById('retake-btn');
-    const cameraStatus = document.getElementById('camera-status');
-
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
-            .then((stream) => {
-                video.srcObject = stream;
-                cameraStatus.textContent = 'Kamera aktif';
-            })
-            .catch(() => {
-                cameraStatus.textContent = 'Izin kamera ditolak/tidak tersedia';
-            });
     }
 
-    captureBtn.addEventListener('click', () => {
-        if (!video.videoWidth) return;
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+    updateGpsUI();
+    validateSubmitState();
+}
 
-        const ctx = canvas.getContext('2d');
-        ctx.translate(canvas.width, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+// Rumus Haversine (meter)
+function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = (deg) => deg * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(R * c);
+}
 
-        photoInput.value = canvas.toDataURL('image/jpeg', 0.85);
+function updateGpsUI() {
+    if (!gpsReady || currentDistance === null) return;
 
-        video.classList.add('hidden');
-        canvas.classList.remove('hidden');
-        captureBtn.classList.add('hidden');
-        retakeBtn.classList.remove('hidden');
-        cameraStatus.textContent = 'Foto tersimpan';
-        checkReady();
-    });
+    const mode = getSelectedMode();
+    const dot = document.getElementById('gps-dot');
+    const msg = document.getElementById('gps-message');
 
-    retakeBtn.addEventListener('click', () => {
-        photoInput.value = '';
-        canvas.classList.add('hidden');
-        video.classList.remove('hidden');
-        retakeBtn.classList.add('hidden');
-        captureBtn.classList.remove('hidden');
-        cameraStatus.textContent = 'Kamera aktif';
-        checkReady();
-    });
+    withinRadius = currentDistance <= MAX_RADIUS;
+
+    if (withinRadius) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rakit-green shrink-0';
+        msg.className = 'text-xs font-semibold text-rakit-green-dark';
+        msg.textContent = `Lokasi valid (${currentDistance} m dari kantor)`;
+    } else if (mode === 'dinas_luar') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rakit-blue shrink-0';
+        msg.className = 'text-xs font-semibold text-rakit-blue';
+        msg.textContent = `Mode Dinas Luar aktif (${currentDistance.toLocaleString('id-ID')} m dari kantor)`;
+    } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 shrink-0';
+        msg.className = 'text-xs font-semibold text-red-600';
+        msg.textContent = `Di luar radius kantor (${currentDistance.toLocaleString('id-ID')} m / maks. ${MAX_RADIUS} m). Pilih Dinas Luar jika bertugas di luar.`;
+    }
+}
+
+function detectLocation() {
+    const dot = document.getElementById('gps-dot');
+    const msg = document.getElementById('gps-message');
+    const coordsEl = document.getElementById('gps-coords');
+
+    if (!dot || !msg) return;
+
+    gpsReady = false;
+    dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0';
+    msg.className = 'text-xs text-slate-600';
+    msg.textContent = 'Mendeteksi koordinat GPS Anda...';
+
+    if (!navigator.geolocation) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 shrink-0';
+        msg.className = 'text-xs text-red-600 font-medium';
+        msg.textContent = 'Browser Anda tidak mendukung GPS.';
+        return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+        (pos) => {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            const acc = Math.round(pos.coords.accuracy);
+
+            document.getElementById('input-lat').value = lat;
+            document.getElementById('input-lng').value = lng;
+
+            currentDistance = calculateDistanceMeters(lat, lng, OFFICE_LAT, OFFICE_LNG);
+            gpsReady = true;
+
+            if (coordsEl) {
+                coordsEl.classList.remove('hidden');
+                coordsEl.textContent = `Koordinat: ${lat.toFixed(6)}, ${lng.toFixed(6)} (Akurasi ±${acc} m)`;
+            }
+
+            updateGpsUI();
+            validateSubmitState();
+        },
+        (err) => {
+            gpsReady = false;
+            dot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 shrink-0';
+            msg.className = 'text-xs text-red-600 font-medium';
+            msg.textContent = 'Gagal mengakses GPS. Pastikan izin lokasi browser & GPS perangkat aktif.';
+            validateSubmitState();
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+}
+
+// 3. Kamera Selfie
+async function startCamera() {
+    const video = document.getElementById('camera-video');
+    const badge = document.getElementById('camera-badge');
+    if (!video) return;
+
+    try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+        });
+        video.srcObject = mediaStream;
+        if (badge) badge.textContent = 'Kamera siap';
+    } catch (e) {
+        if (badge) {
+            badge.textContent = 'Izin kamera ditolak';
+            badge.className = 'text-[11px] text-red-600 font-semibold';
+        }
+    }
+}
+
+function capturePhoto() {
+    const video = document.getElementById('camera-video');
+    const canvas = document.getElementById('camera-canvas');
+    const preview = document.getElementById('photo-preview');
+    const inputPhoto = document.getElementById('input-photo');
+    const inputImage = document.getElementById('input-image');
+    const btnCapture = document.getElementById('btn-capture');
+    const btnRetake = document.getElementById('btn-retake');
+    const badge = document.getElementById('camera-badge');
+
+    if (!video || !video.videoWidth) {
+        alert('Kamera belum siap. Pastikan izin kamera sudah diaktifkan.');
+        return;
+    }
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    inputPhoto.value = dataUrl;
+    if (inputImage) inputImage.value = dataUrl;
+
+    preview.src = dataUrl;
+    preview.classList.remove('hidden');
+    video.classList.add('hidden');
+
+    btnCapture.classList.add('hidden');
+    btnRetake.classList.remove('hidden');
+
+    if (badge) {
+        badge.textContent = 'Foto tersimpan';
+        badge.className = 'text-[11px] text-rakit-green-dark font-semibold';
+    }
+
+    photoReady = true;
+    validateSubmitState();
+}
+
+function retakePhoto() {
+    const video = document.getElementById('camera-video');
+    const preview = document.getElementById('photo-preview');
+    const inputPhoto = document.getElementById('input-photo');
+    const inputImage = document.getElementById('input-image');
+    const btnCapture = document.getElementById('btn-capture');
+    const btnRetake = document.getElementById('btn-retake');
+    const badge = document.getElementById('camera-badge');
+
+    inputPhoto.value = '';
+    if (inputImage) inputImage.value = '';
+    preview.classList.add('hidden');
+    video.classList.remove('hidden');
+
+    btnRetake.classList.add('hidden');
+    btnCapture.classList.remove('hidden');
+
+    if (badge) {
+        badge.textContent = 'Kamera siap';
+        badge.className = 'text-[11px] text-slate-400';
+    }
+
+    photoReady = false;
+    validateSubmitState();
+}
+
+function validateSubmitState() {
+    const btnSubmit = document.getElementById('btn-submit');
+    const hint = document.getElementById('submit-hint');
+    if (!btnSubmit) return;
+
+    const mode = getSelectedMode();
+    const locationValid = gpsReady && (withinRadius || mode === 'dinas_luar');
+    const ready = locationValid && photoReady;
+
+    btnSubmit.disabled = !ready;
+
+    if (hint) {
+        if (!gpsReady) {
+            hint.textContent = 'Menunggu sinyal lokasi GPS...';
+        } else if (!locationValid) {
+            hint.textContent = 'Anda berada di luar radius kantor. Ubah mode ke Dinas Luar jika bertugas di luar.';
+        } else if (!photoReady) {
+            hint.textContent = 'Ambil foto selfie terlebih dahulu untuk mengaktifkan tombol kirim.';
+        } else {
+            hint.textContent = 'Data lokasi dan foto selfie lengkap. Silakan kirim absensi.';
+        }
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (document.getElementById('attendance-form')) {
+        handleModeChange();
+        detectLocation();
+        startCamera();
+    }
 });
 </script>
 @endpush

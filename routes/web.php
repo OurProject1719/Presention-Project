@@ -30,7 +30,7 @@ Route::middleware('auth')->group(function () {
     // Rute Khusus Admin
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
-        Route::get('/export', [AdminController::class, 'exportCsv'])->name('export');
+        Route::get('/export', [AdminController::class, 'exportExcel'])->name('export');
         Route::get('/office', [AdminController::class, 'office'])->name('office');
         Route::post('/office', [AdminController::class, 'updateOffice'])->name('office.update');
 

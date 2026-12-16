@@ -4,25 +4,34 @@
 
 @section('content')
 <div class="min-h-screen bg-slate-100 pb-12">
-    <nav class="bg-slate-900 text-white shadow">
-        <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h1 class="text-base sm:text-lg font-bold">Panel Admin Absensi</h1>
-                <p class="text-xs text-slate-400">Halo, {{ Auth::user()->name }}</p>
+    {{-- Navbar Korporat PT Rakit Teknologi Sembada --}}
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <x-company-logo class="w-9 h-10" />
+                <div>
+                    <h1 class="text-sm sm:text-base font-bold text-rakit-blue leading-tight">PT Rakit Teknologi Sembada</h1>
+                    <p class="text-xs text-slate-500">Panel Admin • Halo, {{ Auth::user()->name }}</p>
+                </div>
             </div>
-            <div class="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm">
+
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm">
                 <a href="{{ route('admin.dashboard') }}"
-                    class="px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 font-medium transition">
+                    class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-rakit-blue font-medium transition">
                     Rekap Absensi
                 </a>
+                <a href="{{ route('admin.employees') }}"
+                    class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-rakit-blue font-medium transition">
+                    Data Karyawan
+                </a>
                 <a href="{{ route('admin.office') }}"
-                    class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-medium">
+                    class="px-3 py-1.5 rounded-lg bg-rakit-green-soft text-rakit-green font-semibold border-b-2 border-rakit-green">
                     Pengaturan Kantor
                 </a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <button type="submit"
-                        class="px-3 py-1.5 rounded-lg bg-red-500/15 text-red-300 hover:bg-red-500/25 font-medium transition cursor-pointer">
+                        class="px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 font-medium transition cursor-pointer">
                         Keluar
                     </button>
                 </form>
