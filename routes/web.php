@@ -36,6 +36,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/export', [AdminController::class, 'exportExcel'])->name('export');
         Route::get('/office', [AdminController::class, 'office'])->name('office');
         Route::post('/office', [AdminController::class, 'updateOffice'])->name('office.update');
+        // Input Manual & Koreksi Absensi
+        Route::post('/attendances/manual', [AdminController::class, 'storeManualAttendance'])->name('attendances.manual');
+        Route::patch('/attendances/{attendance}', [AdminController::class, 'updateAttendance'])->name('attendances.update');
 
         // Persetujuan Izin, Sakit & Cuti
         Route::get('/izin-cuti', [LeaveRequestController::class, 'adminIndex'])->name('leaves');

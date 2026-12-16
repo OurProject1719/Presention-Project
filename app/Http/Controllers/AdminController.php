@@ -191,4 +191,85 @@ class AdminController extends Controller
 
         return redirect()->route('admin.employees')->with('success', "Akun {$name} berhasil dihapus.");
     }
+
+    /**
+     * Input absensi manual oleh Admin (atau timpa jika tanggal tsb sudah ada)
+     */
+    public function storeManualAttendance(Request $request)
+    {
+        $validated = $request->validate([
+            'user_id' => 'required|exists:users,id',
+            'date' => 'required|date',
+            'attendance_type' => 'required|in:wfo,dinas_luar,izin,sakit,cuti',
+            'status' => 'required|in:tepat_waktu,terlambat,izin,sakit,cuti',
+            'clock_in_time' => 'nullable|date_format:H:i',
+            'clock_out_time' => 'nullable|date_format:H:i',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $dateStr = Carbon::parse($validated['date'])->toDateString();
+
+        $clockInAt = !empty($validated['clock_in_time'])
+            ? Carbon::parse($dateStr . ' ' . $validated['clock_in_time'])
+            : null;
+
+        $clockOutAt = !empty($validated['clock_out_time'])
+            ? Carbon::parse($dateStr . ' ' . $validated['clock_out_time'])
+            : null;
+
+        $notePrefix = '[Input Manual Admin]';
+        $finalNotes = !empty($validated['notes'])
+            ? $notePrefix . ' ' . $validated['notes']
+            : $notePrefix;
+
+        Attendance::updateOrCreate(
+            [
+                'user_id' => $validated['user_id'],
+                'date' => $dateStr,
+            ],
+            [
+                'attendance_type' => $validated['attendance_type'],
+                'status' => $validated['status'],
+                'clock_in_at' => $clockInAt,
+                'clock_out_at' => $clockOutAt,
+                'notes' => $finalNotes,
+            ]
+        );
+
+        return back()->with('success', 'Data kehadiran manual berhasil disimpan.');
+    }
+
+    /**
+     * Koreksi jam masuk, jam pulang, atau status pada data absensi yang sudah tercatat
+     */
+    public function updateAttendance(Request $request, Attendance $attendance)
+    {
+        $validated = $request->validate([
+            'attendance_type' => 'required|in:wfo,dinas_luar,izin,sakit,cuti',
+            'status' => 'required|in:tepat_waktu,terlambat,izin,sakit,cuti',
+            'clock_in_time' => 'nullable|date_format:H:i',
+            'clock_out_time' => 'nullable|date_format:H:i',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $dateStr = Carbon::parse($attendance->date)->toDateString();
+
+        $clockInAt = !empty($validated['clock_in_time'])
+            ? Carbon::parse($dateStr . ' ' . $validated['clock_in_time'])
+            : null;
+
+        $clockOutAt = !empty($validated['clock_out_time'])
+            ? Carbon::parse($dateStr . ' ' . $validated['clock_out_time'])
+            : null;
+
+        $attendance->update([
+            'attendance_type' => $validated['attendance_type'],
+            'status' => $validated['status'],
+            'clock_in_at' => $clockInAt,
+            'clock_out_at' => $clockOutAt,
+            'notes' => $validated['notes'],
+        ]);
+
+        return back()->with('success', 'Data kehadiran ' . ($attendance->user->name ?? 'karyawan') . ' berhasil dikoreksi.');
+    }
 }
