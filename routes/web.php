@@ -23,6 +23,7 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::post('/ganti-password', [AuthController::class, 'updatePassword'])->name('password.update');
 
     // Absensi & Pengajuan Izin/Cuti Karyawan
     Route::get('/absensi', [AttendanceController::class, 'index'])->name('absensi.index');

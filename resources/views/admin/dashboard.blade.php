@@ -41,6 +41,10 @@
                         class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-rakit-blue font-medium transition">
                         Pengaturan Kantor
                     </a>
+                    <button type="button" onclick="openPasswordModal()"
+                        class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium transition cursor-pointer">
+                        Password
+                    </button>
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf
                         <button type="submit"
@@ -55,7 +59,8 @@
         <div class="max-w-6xl mx-auto px-4 mt-6 space-y-6">
             {{-- Notifikasi Sukses / Error --}}
             @if (session('success'))
-                <div class="p-3.5 rounded-xl bg-rakit-green-soft border border-emerald-200 text-xs sm:text-sm text-rakit-green-dark font-medium">
+                <div
+                    class="p-3.5 rounded-xl bg-rakit-green-soft border border-emerald-200 text-xs sm:text-sm text-rakit-green-dark font-medium">
                     {{ session('success') }}
                 </div>
             @endif
@@ -254,16 +259,14 @@
                                         </td>
 
                                         <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                                            <button type="button"
-                                                data-url="{{ route('admin.attendances.update', $item) }}"
+                                            <button type="button" data-url="{{ route('admin.attendances.update', $item) }}"
                                                 data-name="{{ $item->user->name ?? '-' }}"
                                                 data-date="{{ \Carbon\Carbon::parse($item->date)->translatedFormat('d M Y') }}"
                                                 data-type="{{ $item->attendance_type ?? 'wfo' }}"
                                                 data-status="{{ $item->status ?? 'tepat_waktu' }}"
                                                 data-in="{{ $item->clock_in_at ? \Carbon\Carbon::parse($item->clock_in_at)->format('H:i') : '' }}"
                                                 data-out="{{ $item->clock_out_at ? \Carbon\Carbon::parse($item->clock_out_at)->format('H:i') : '' }}"
-                                                data-notes="{{ $item->notes ?? '' }}"
-                                                onclick="openEditAttendanceModal(this)"
+                                                data-notes="{{ $item->notes ?? '' }}" onclick="openEditAttendanceModal(this)"
                                                 class="px-3 py-1.5 rounded-lg bg-rakit-blue-soft hover:bg-blue-100 text-rakit-blue text-xs font-semibold transition cursor-pointer">
                                                 Koreksi
                                             </button>
@@ -489,4 +492,5 @@
             if (e.key === 'Escape') closeAttendanceModals();
         });
     </script>
+    <x-change-password-modal />
 @endsection
